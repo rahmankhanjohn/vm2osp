@@ -1,10 +1,17 @@
 # vm2osp - VM to OpenStack Migration Tool
 
-**Migrate VMs from VMware, KVM, and Hyper-V to OpenStack (including Mirantis OpenStack)**
+**Migrate VMs from VMware, KVM, and Hyper-V to OpenStack**
+
+[![Go Version](https://img.shields.io/github/go-mod/go-version/rahmankhanjohn/vm2osp)](https://github.com/rahmankhanjohn/vm2osp)
+[![License](https://img.shields.io/github/license/rahmankhanjohn/vm2osp)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/rahmankhanjohn/vm2osp)](https://github.com/rahmankhanjohn/vm2osp/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/rahmankhanjohn/vm2osp/ci.yml)](https://github.com/rahmankhanjohn/vm2osp/actions)
+[![Open Issues](https://img.shields.io/github/issues/rahmankhanjohn/vm2osp)](https://github.com/rahmankhanjohn/vm2osp/issues)
+[![Open PRs](https://img.shields.io/github/issues-pr/rahmankhanjohn/vm2osp)](https://github.com/rahmankhanjohn/vm2osp/pulls)
 
 ## Why this exists
 
-**Coriolis by Cloudbase** doesn't support Mirantis OpenStack. If you're running Mirantis OpenStack (like Pico Public Cloud does), you have no easy way to migrate VMs from VMware, KVM, or Hyper-V.
+Open-source migration tools for OpenStack are limited. Many existing tools don't support all OpenStack distributions, leaving users of certain OpenStack distributions without a clear path to migrate VMs from VMware, KVM, or Hyper-V.
 
 **vm2osp** fills that gap - it's an open-source VM-to-OpenStack migration tool that:
 
@@ -13,7 +20,7 @@
 - Injects network configuration
 - Uploads images to OpenStack Glance
 - Boots instances on OpenStack Nova
-- Supports Mirantis OpenStack, vanilla OpenStack, and any OpenStack-compatible cloud
+- Works with any OpenStack-compatible cloud
 
 ## Architecture
 
@@ -29,7 +36,7 @@
                                     ┌─────────────────────────┐
                                     │   OpenStack Target      │
                                     │  Glance/Cinder/Nova     │
-                                    │   (Mirantis OK!)        │
+                                    │   (Any OpenStack cloud) │
                                     └─────────────────────────┘
 ```
 
@@ -117,30 +124,6 @@ vm2osp --mode list-servers --os-auth-url http://controller:5000/v3 ...
 | `OS_REGION_NAME` | OpenStack region |
 | `OS_USER_DOMAIN_NAME` | OpenStack user domain name |
 
-## k0rdent Integration
-
-vm2osp integrates with [k0rdent](https://github.com/k0rdent/k0rdent) - Mirantis' Kubernetes-based cluster management platform. After migrating VMs to OpenStack, you can manage them through k0rdent:
-
-```yaml
-# Example: k0rdent cluster with migrated VMs
-apiVersion: k0rdent.mirantis.com/v1beta1
-kind: ClusterDeployment
-metadata:
-  name: migrated-vms-cluster
-  namespace: kcm-system
-spec:
-  template: {{ openstack_standalone_cp }}
-  credential: openstack-credential
-  config:
-    controlPlane:
-      instanceType: m1.medium
-    controlPlaneNumber: 1
-    region: RegionOne
-    worker:
-      instanceType: m1.large
-    workersNumber: 2
-```
-
 ## Development
 
 ```bash
@@ -166,6 +149,10 @@ go vet ./...
 - [ ] Kubernetes operator for automated migration
 - [ ] Prometheus metrics endpoint
 - [ ] Multi-target replication (DR)
+
+## Contributing
+
+We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to contribute to vm2osp.
 
 ## License
 
