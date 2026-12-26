@@ -86,20 +86,20 @@ func main() {
 		}
 
 		vm := vm2osp.VM{
-			ID:          *vmUUID,
-			Name:        *vmName,
-			Source:  *sourceHost,
-			UUID:        *vmUUID,
-			Status:      vm2osp.VMStatusPending,
-			CreatedAt:   time.Now(),
+			ID:        *vmUUID,
+			Name:      *vmName,
+			Source:    *sourceHost,
+			UUID:      *vmUUID,
+			Status:    vm2osp.VMStatusPending,
+			CreatedAt: time.Now(),
 		}
 
 		opts := vm2osp.MigrationOptions{
-			Flavor:           *flavor,
-			NetworkID:        *networkID,
-			ConvertDrivers:   *convertDrivers,
-			InjectNetwork:    *injectNetwork,
-			BootFromVolume:   *bootFromVolume,
+			Flavor:         *flavor,
+			NetworkID:      *networkID,
+			ConvertDrivers: *convertDrivers,
+			InjectNetwork:  *injectNetwork,
+			BootFromVolume: *bootFromVolume,
 		}
 
 		target := vm2osp.Target{
@@ -192,4 +192,3 @@ func runDiscover(m *orchestration.Migrator, sourceType, sourceURL, sourceUser, s
 		}
 	}
 }
-

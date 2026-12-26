@@ -10,11 +10,11 @@ import (
 
 // DiskInfo represents info about a disk image.
 type DiskInfo struct {
-	Path       string `json:"path"`
-	Format     string `json:"format"`
-	SizeGB     int    `json:"size_gb"`
-	VirtualSize int64 `json:"virtual_size"`
-	ActualSize int64 `json:"actual_size"`
+	Path        string `json:"path"`
+	Format      string `json:"format"`
+	SizeGB      int    `json:"size_gb"`
+	VirtualSize int64  `json:"virtual_size"`
+	ActualSize  int64  `json:"actual_size"`
 }
 
 // Converter handles conversion of VM disk images.
@@ -68,7 +68,7 @@ func (c *Converter) InjectDrivers(imagePath, osType string) error {
 	// 2. Inject virtio drivers (vioscsi, netkvm) into the Windows registry
 	// 3. Set BootCriticalDriverDatabase for the drivers
 	// 4. Unmount the image
-	
+
 	// For now, simulate by checking the virtio ISO exists
 	if c.virtioISO != "" {
 		if _, err := os.Stat(c.virtioISO); err != nil {
@@ -89,7 +89,7 @@ func (c *Converter) InjectNetwork(imagePath string, network string) error {
 	// 4. Set static IP or enable DHCP
 	// 5. Set hostname
 	// 6. Unmount the image
-	
+
 	return nil
 }
 

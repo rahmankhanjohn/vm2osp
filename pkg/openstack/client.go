@@ -71,7 +71,7 @@ func authenticate(authURL, username, password, projectName, domainName string) (
 			},
 			"scope": map[string]interface{}{
 				"project": map[string]interface{}{
-					"name":     projectName,
+					"name": projectName,
 					"domain": map[string]interface{}{
 						"name": domainName,
 					},
@@ -132,12 +132,12 @@ func authenticate(authURL, username, password, projectName, domainName string) (
 
 // ImageInfo represents an OpenStack Glance image.
 type ImageInfo struct {
-	ID          string
-	Name        string
-	Status      string
-	Size        int64
-	DiskFormat  string
-	CreatedAt   time.Time
+	ID         string
+	Name       string
+	Status     string
+	Size       int64
+	DiskFormat string
+	CreatedAt  time.Time
 }
 
 // VolumeInfo represents an OpenStack Cinder volume.
@@ -152,12 +152,12 @@ type VolumeInfo struct {
 
 // ServerInfo represents an OpenStack Nova instance.
 type ServerInfo struct {
-	ID          string
-	Name        string
-	Status      string
-	Flavor      string
-	Networks    []string
-	CreatedAt   time.Time
+	ID        string
+	Name      string
+	Status    string
+	Flavor    string
+	Networks  []string
+	CreatedAt time.Time
 }
 
 // req makes an authenticated HTTP request to the OpenStack API.
@@ -177,10 +177,10 @@ func (c *Client) req(method, path string, body io.Reader) (*http.Response, error
 func (c *Client) UploadImage(ctx context.Context, name string, diskData io.Reader, diskFormat string) (*ImageInfo, error) {
 	// Step 1: Create image metadata
 	createBody := map[string]interface{}{
-		"name":            name,
-		"disk_format":     diskFormat,
+		"name":             name,
+		"disk_format":      diskFormat,
 		"container_format": "bare",
-		"visibility":      "private",
+		"visibility":       "private",
 	}
 	body, err := json.Marshal(createBody)
 	if err != nil {
@@ -242,10 +242,10 @@ func (c *Client) CreateVolume(ctx context.Context, name string, sizeGB int, imag
 func (c *Client) CreateServer(ctx context.Context, name, flavorName, imageID string, networks []string) (*ServerInfo, error) {
 	createBody := map[string]interface{}{
 		"server": map[string]interface{}{
-			"name":           name,
-			"flavor_name":    flavorName,
-			"image_id":       imageID,
-			"networks":       []map[string]string{},
+			"name":        name,
+			"flavor_name": flavorName,
+			"image_id":    imageID,
+			"networks":    []map[string]string{},
 		},
 	}
 
@@ -278,11 +278,11 @@ func (c *Client) CreateServer(ctx context.Context, name, flavorName, imageID str
 
 	var serverResp struct {
 		Server struct {
-			ID        string `json:"id"`
-			Name      string `json:"name"`
-			Status    string `json:"status"`
-			Flavor    map[string]interface{} `json:"flavor"`
-			Created   string `json:"created"`
+			ID      string                 `json:"id"`
+			Name    string                 `json:"name"`
+			Status  string                 `json:"status"`
+			Flavor  map[string]interface{} `json:"flavor"`
+			Created string                 `json:"created"`
 		} `json:"server"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&serverResp); err != nil {
@@ -315,12 +315,12 @@ func (c *Client) ListImages() ([]ImageInfo, error) {
 
 	var imageList struct {
 		Images []struct {
-			ID          string `json:"id"`
-			Name        string `json:"name"`
-			Status      string `json:"status"`
-			Size        int64  `json:"size"`
-			DiskFormat  string `json:"disk_format"`
-			CreatedAt   string `json:"created_at"`
+			ID         string `json:"id"`
+			Name       string `json:"name"`
+			Status     string `json:"status"`
+			Size       int64  `json:"size"`
+			DiskFormat string `json:"disk_format"`
+			CreatedAt  string `json:"created_at"`
 		} `json:"images"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&imageList); err != nil {
@@ -387,11 +387,11 @@ func (c *Client) ListServers() ([]ServerInfo, error) {
 
 	var serverList struct {
 		Servers []struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			Status  string `json:"status"`
+			ID      string                 `json:"id"`
+			Name    string                 `json:"name"`
+			Status  string                 `json:"status"`
 			Flavor  map[string]interface{} `json:"flavor"`
-			Created string `json:"created"`
+			Created string                 `json:"created"`
 		} `json:"servers"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&serverList); err != nil {
