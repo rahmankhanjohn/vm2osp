@@ -51,17 +51,21 @@ func main() {
 
 	flag.Parse()
 
-	// Create OpenStack client
-	ocClient, err := openstack.NewClient(*authURL, *username, *password, *projectName, *region, *domainName)
-	if err != nil {
-		log.Fatalf("Failed to create OpenStack client: %v", err)
-	}
-
 	// Create converter
 	converter := conversion.NewConverter("qemu-img", "/usr/share/virtio-win/virtio-win.iso")
 
-	// Create migrator
-	migrator := orchestration.NewMigrator(nil, converter, ocClient)
+	// The OpenStack client is only created for modes that talk to OpenStack,
+	// so local-only modes (discover, convert) work without credentials.
+	newOpenStackClient := func() *openstack.Client {
+		ocClient, err := openstack.NewClient(*authURL, *username, *password, *projectName, *region, *domainName)
+		if err != nil {
+			log.Fatalf("Failed to create OpenStack client: %v", err)
+		}
+		return ocClient
+	}
+
+	// Create migrator (client attached lazily per mode)
+	migrator := orchestration.NewMigrator(nil, converter, nil)
 
 	switch *mode {
 	case "discover":
@@ -113,6 +117,8 @@ func main() {
 			DomainName:  *domainName,
 		}
 
+		migrator = orchestration.NewMigrator(nil, converter, newOpenStackClient())
+
 		job, err := migrator.MigrateVM(vm, target, opts)
 		if err != nil {
 			log.Fatalf("Migration failed: %v", err)
@@ -126,6 +132,7 @@ func main() {
 			log.Printf("Image ID: %s", job.ImageID)
 		}
 	case "list-images":
+		ocClient := newOpenStackClient()
 		images, err := ocClient.ListImages()
 		if err != nil {
 			log.Fatalf("Failed to list images: %v", err)
@@ -135,6 +142,7 @@ func main() {
 			fmt.Printf("  %s - %s (%s)\n", img.ID, img.Name, img.Status)
 		}
 	case "list-servers":
+		ocClient := newOpenStackClient()
 		servers, err := ocClient.ListServers()
 		if err != nil {
 			log.Fatalf("Failed to list servers: %v", err)

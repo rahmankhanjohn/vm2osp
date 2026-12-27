@@ -1,7 +1,9 @@
 package discovery
 
 import (
+	"errors"
 	"fmt"
+
 	"github.com/rahmankhanjohn/vm2osp/pkg/vm2osp"
 )
 
@@ -105,18 +107,21 @@ func (m *MultiDiscoverer) AddDiscoverer(d vm2osp.Discoverer) {
 	m.discoverers = append(m.discoverers, d)
 }
 
-// DiscoverVMs discovers VMs from all registered discoverers.
+// DiscoverVMs discovers VMs from all registered discoverers. Errors from
+// individual discoverers do not abort the loop, but they are aggregated and
+// returned so a total discovery failure is never mistaken for "zero VMs".
 func (m *MultiDiscoverer) DiscoverVMs() ([]vm2osp.VM, error) {
 	var allVMs []vm2osp.VM
+	var errs []error
 	for _, d := range m.discoverers {
 		vms, err := d.DiscoverVMs()
 		if err != nil {
-			// Log error but continue with other discoverers
+			errs = append(errs, fmt.Errorf("%T: %w", d, err))
 			continue
 		}
 		allVMs = append(allVMs, vms...)
 	}
-	return allVMs, nil
+	return allVMs, errors.Join(errs...)
 }
 
 // GetVMDetails returns details for a VM from any discoverer.

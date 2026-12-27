@@ -50,51 +50,67 @@ func (m *Migrator) MigrateVM(vm vm2osp.VM, target vm2osp.Target, opts vm2osp.Mig
 		CurrentStep: "Starting migration",
 	}
 
+	// The job pointer is shared with GetJobStatus/ListJobs readers, so every
+	// mutation below happens under the manager's mutex.
 	m.jobsMu.Lock()
 	m.jobs[jobID] = job
 	m.jobsMu.Unlock()
 
-	defer func() {
+	update := func(fn func(j *vm2osp.MigrationJob)) {
 		m.jobsMu.Lock()
-		m.jobs[jobID] = job
+		fn(job)
 		m.jobsMu.Unlock()
-	}()
+	}
 
 	// Step 1: Convert disk images
-	job.CurrentStep = "Converting disk images"
-	job.Progress = 10
+	update(func(j *vm2osp.MigrationJob) {
+		j.CurrentStep = "Converting disk images"
+		j.Progress = 10
+	})
 
 	var imageID string
 	for i, disk := range vm.Disks {
-		job.CurrentStep = fmt.Sprintf("Converting disk %d/%d: %s", i+1, len(vm.Disks), disk.Device)
+		update(func(j *vm2osp.MigrationJob) {
+			j.CurrentStep = fmt.Sprintf("Converting disk %d/%d: %s", i+1, len(vm.Disks), disk.Device)
+		})
 
 		targetPath := fmt.Sprintf("/tmp/vm2osp/converted/%s-%s.qcow2", vm.UUID, disk.Device)
 
 		if err := m.converter.ConvertDisk(disk.Path, targetPath); err != nil {
-			job.Status = vm2osp.JobStatusFailed
-			job.Error = fmt.Sprintf("failed to convert disk %s: %v", disk.Device, err)
-			job.CompletedAt = time.Now()
+			update(func(j *vm2osp.MigrationJob) {
+				j.Status = vm2osp.JobStatusFailed
+				j.Error = fmt.Sprintf("failed to convert disk %s: %v", disk.Device, err)
+				j.CompletedAt = time.Now()
+			})
 			return job, fmt.Errorf("failed to convert disk: %w", err)
 		}
 
 		// Inject drivers for Windows
 		if vm.OSType == "windows" && opts.ConvertDrivers {
-			job.CurrentStep = fmt.Sprintf("Injecting virtio drivers into %s", disk.Device)
+			update(func(j *vm2osp.MigrationJob) {
+				j.CurrentStep = fmt.Sprintf("Injecting virtio drivers into %s", disk.Device)
+			})
 			if err := m.converter.InjectDrivers(targetPath, vm.OSType); err != nil {
-				job.Status = vm2osp.JobStatusFailed
-				job.Error = fmt.Sprintf("failed to inject drivers: %v", err)
-				job.CompletedAt = time.Now()
+				update(func(j *vm2osp.MigrationJob) {
+					j.Status = vm2osp.JobStatusFailed
+					j.Error = fmt.Sprintf("failed to inject drivers: %v", err)
+					j.CompletedAt = time.Now()
+				})
 				return job, fmt.Errorf("failed to inject drivers: %w", err)
 			}
 		}
 
 		// Inject network config
 		if opts.InjectNetwork && len(vm.Networks) > 0 {
-			job.CurrentStep = fmt.Sprintf("Injecting network config into %s", disk.Device)
+			update(func(j *vm2osp.MigrationJob) {
+				j.CurrentStep = fmt.Sprintf("Injecting network config into %s", disk.Device)
+			})
 			if err := m.converter.InjectNetwork(targetPath, vm.Networks[0].Device); err != nil {
-				job.Status = vm2osp.JobStatusFailed
-				job.Error = fmt.Sprintf("failed to inject network: %v", err)
-				job.CompletedAt = time.Now()
+				update(func(j *vm2osp.MigrationJob) {
+					j.Status = vm2osp.JobStatusFailed
+					j.Error = fmt.Sprintf("failed to inject network: %v", err)
+					j.CompletedAt = time.Now()
+				})
 				return job, fmt.Errorf("failed to inject network: %w", err)
 			}
 		}
@@ -103,40 +119,50 @@ func (m *Migrator) MigrateVM(vm vm2osp.VM, target vm2osp.Target, opts vm2osp.Mig
 	}
 
 	// Step 2: Upload image to Glance
-	job.CurrentStep = "Uploading image to OpenStack Glance"
-	job.Progress = 50
+	update(func(j *vm2osp.MigrationJob) {
+		j.CurrentStep = "Uploading image to OpenStack Glance"
+		j.Progress = 50
+	})
 
 	if m.openstack != nil && len(vm.Disks) > 0 {
 		bootDisk := vm.Disks[0]
 		imageInfo, err := m.openstack.UploadImage(context.Background(), vm.Name, nil, bootDisk.Format)
 		if err != nil {
-			job.Status = vm2osp.JobStatusFailed
-			job.Error = fmt.Sprintf("failed to upload image: %v", err)
-			job.CompletedAt = time.Now()
+			update(func(j *vm2osp.MigrationJob) {
+				j.Status = vm2osp.JobStatusFailed
+				j.Error = fmt.Sprintf("failed to upload image: %v", err)
+				j.CompletedAt = time.Now()
+			})
 			return job, fmt.Errorf("failed to upload image: %w", err)
 		}
 		imageID = imageInfo.ID
 	}
 
 	// Step 3: Create instance on OpenStack
-	job.CurrentStep = "Creating instance on OpenStack"
-	job.Progress = 80
+	update(func(j *vm2osp.MigrationJob) {
+		j.CurrentStep = "Creating instance on OpenStack"
+		j.Progress = 80
+	})
 
 	var instanceID *openstack.ServerInfo
 	if m.openstack != nil {
 		srv, err := m.openstack.CreateServer(context.Background(), vm.Name, opts.Flavor, imageID, []string{opts.NetworkID})
 		if err != nil {
-			job.Status = vm2osp.JobStatusFailed
-			job.Error = fmt.Sprintf("failed to create instance: %v", err)
-			job.CompletedAt = time.Now()
+			update(func(j *vm2osp.MigrationJob) {
+				j.Status = vm2osp.JobStatusFailed
+				j.Error = fmt.Sprintf("failed to create instance: %v", err)
+				j.CompletedAt = time.Now()
+			})
 			return job, fmt.Errorf("failed to create instance: %w", err)
 		}
 		instanceID = srv
 	}
 
-	job.Status = vm2osp.JobStatusCompleted
-	job.Progress = 100
-	job.CompletedAt = time.Now()
+	update(func(j *vm2osp.MigrationJob) {
+		j.Status = vm2osp.JobStatusCompleted
+		j.Progress = 100
+		j.CompletedAt = time.Now()
+	})
 
 	return &vm2osp.MigrationJob{
 		ID:          job.ID,

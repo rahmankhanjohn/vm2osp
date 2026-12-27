@@ -91,14 +91,18 @@ func authenticate(authURL, username, password, projectName, domainName string) (
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	// Dedicated client with a timeout so a stalled Keystone cannot hang
+	// authentication forever (http.DefaultClient has no timeout).
+	authClient := &http.Client{Timeout: 30 * time.Second}
+	resp, err := authClient.Do(req)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to authenticate: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("authentication failed with status %d", resp.StatusCode)
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return "", "", fmt.Errorf("authentication failed with status %d: %s", resp.StatusCode, string(respBody))
 	}
 
 	token := resp.Header.Get("X-Subject-Token")
@@ -160,17 +164,28 @@ type ServerInfo struct {
 	CreatedAt time.Time
 }
 
-// req makes an authenticated HTTP request to the OpenStack API.
-func (c *Client) req(method, path string, body io.Reader) (*http.Response, error) {
+// req makes an authenticated HTTP request to the OpenStack API. The context
+// is honored for cancellation/deadlines, and non-2xx responses are converted
+// into errors so callers cannot mistake an API failure for an empty result.
+func (c *Client) req(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
 	url := c.endpoint + path
-	req, err := http.NewRequest(method, url, body)
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("X-Auth-Token", c.token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	return c.httpClient.Do(req)
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		resp.Body.Close()
+		return nil, fmt.Errorf("%s %s failed with status %d: %s", method, path, resp.StatusCode, string(respBody))
+	}
+	return resp, nil
 }
 
 // UploadImage uploads a disk image to Glance as a bootable image.
@@ -187,7 +202,7 @@ func (c *Client) UploadImage(ctx context.Context, name string, diskData io.Reade
 		return nil, fmt.Errorf("failed to marshal image create request: %w", err)
 	}
 
-	resp, err := c.req("POST", "/v2/images", bytes.NewReader(body))
+	resp, err := c.req(ctx, "POST", "/v2/images", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create image: %w", err)
 	}
@@ -211,7 +226,7 @@ func (c *Client) UploadImage(ctx context.Context, name string, diskData io.Reade
 	}
 
 	// Step 2: Upload image data
-	uploadResp, err := c.req("PUT", fmt.Sprintf("/v2/images/%s/file", imageResp.ID), diskData)
+	uploadResp, err := c.req(ctx, "PUT", fmt.Sprintf("/v2/images/%s/file", imageResp.ID), diskData)
 	if err != nil {
 		return nil, fmt.Errorf("failed to upload image data: %w", err)
 	}
@@ -265,7 +280,7 @@ func (c *Client) CreateServer(ctx context.Context, name, flavorName, imageID str
 		return nil, fmt.Errorf("failed to marshal server create request: %w", err)
 	}
 
-	resp, err := c.req("POST", "/v2.1/"+c.projectID+"/servers", bytes.NewReader(body))
+	resp, err := c.req(ctx, "POST", "/v2.1/"+c.projectID+"/servers", bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create server: %w", err)
 	}
@@ -307,7 +322,7 @@ func (c *Client) CreateServer(ctx context.Context, name, flavorName, imageID str
 
 // ListImages lists available images in Glance.
 func (c *Client) ListImages() ([]ImageInfo, error) {
-	resp, err := c.req("GET", "/v2/images", nil)
+	resp, err := c.req(context.Background(), "GET", "/v2/images", nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list images: %w", err)
 	}
@@ -343,7 +358,7 @@ func (c *Client) ListImages() ([]ImageInfo, error) {
 
 // ListVolumes lists available volumes in Cinder.
 func (c *Client) ListVolumes() ([]VolumeInfo, error) {
-	resp, err := c.req("GET", "/v3/"+c.projectID+"/volumes", nil)
+	resp, err := c.req(context.Background(), "GET", "/v3/"+c.projectID+"/volumes", nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list volumes: %w", err)
 	}
@@ -379,7 +394,7 @@ func (c *Client) ListVolumes() ([]VolumeInfo, error) {
 
 // ListServers lists active servers in Nova.
 func (c *Client) ListServers() ([]ServerInfo, error) {
-	resp, err := c.req("GET", "/v2.1/"+c.projectID+"/servers/detail", nil)
+	resp, err := c.req(context.Background(), "GET", "/v2.1/"+c.projectID+"/servers/detail", nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list servers: %w", err)
 	}

@@ -62,7 +62,7 @@ type Target struct {
 	Name        string `json:"name"`
 	AuthURL     string `json:"auth_url"`
 	Username    string `json:"username"`
-	Password    string `json:"password"`
+	Password    string `json:"-"` // never serialized; prevents credential leaks in reports/logs
 	ProjectName string `json:"project_name"`
 	Region      string `json:"region"`
 	DomainName  string `json:"domain_name"`
